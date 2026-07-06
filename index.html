@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>바자회 스마트 운영 시스템</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap');
+        body { font-family: 'Noto Sans KR', sans-serif; }
+        .product-row { transition: background-color .15s; }
+        .product-row:hover { background-color: #f8fafc; }
+        .bar-anim { transition: height .5s cubic-bezier(0.4, 0, 0.2, 1); }
+
+        /* 판매 시 행 강조 */
+        @keyframes rowFlash { 0% { background-color: rgba(16,185,129,.18); } 100% { background-color: transparent; } }
+        .flash { animation: rowFlash .8s ease; }
+
+        /* 토스트 */
+        @keyframes toastIn { from { opacity:0; transform: translateY(12px) scale(.98); } to { opacity:1; transform: translateY(0) scale(1); } }
+        .toast-item { animation: toastIn .25s ease; transition: all .25s ease; }
+
+        :focus-visible { outline: 2px solid #10b981; outline-offset: 2px; }
+        button:focus:not(:focus-visible) { outline: none; }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, .flash, .toast-item, .bar-anim { animation: none !important; transition: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+    <div class="max-w-7xl mx-auto p-4 lg:p-8">
+        <!-- 상단 헤더 -->
+        <header class="bg-white rounded-3xl shadow-sm border border-slate-200 p-5 sm:p-6 mb-6 lg:mb-8 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-5">
+            <div class="flex items-center gap-4 sm:gap-5">
+                <div class="w-14 h-14 bg-emerald-500 rounded-2xl flex items-center justify-center text-2xl shadow-lg shadow-emerald-200 text-white shrink-0">
+                    <i class="fas fa-store"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-bold text-slate-900 leading-tight">바자회 운영 시스템</h1>
+                    <div class="flex items-center gap-2 text-slate-500 text-sm">
+                        <span id="current-date">2024.05.20</span>
+                        <span class="w-1 h-1 bg-slate-300 rounded-full"></span>
+                        <span id="current-time" class="font-mono font-medium text-emerald-600">00:00:00</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <div class="flex-1 md:flex-none flex items-center justify-between md:justify-start gap-4 sm:gap-5 bg-slate-50 px-4 sm:px-5 py-3 rounded-2xl border border-slate-100">
+                    <div class="text-right">
+                        <p class="text-[10px] uppercase tracking-widest text-slate-400 font-bold mb-0.5">총 매출</p>
+                        <p id="stat-revenue" class="text-xl sm:text-2xl font-black text-slate-900 tabular-nums">0원</p>
+                    </div>
+                    <div class="h-9 w-px bg-slate-200"></div>
+                    <div class="text-right">
+                        <p class="text-[10px] uppercase tracking-widest text-slate-400 font-bold mb-0.5">판매 수량</p>
+                        <p id="stat-qty" class="text-base sm:text-lg font-bold text-slate-700 tabular-nums">0개</p>
+                    </div>
+                    <div class="h-9 w-px bg-slate-200 hidden sm:block"></div>
+                    <div class="text-right hidden sm:block">
+                        <p class="text-[10px] uppercase tracking-widest text-slate-400 font-bold mb-0.5">거래</p>
+                        <p id="stat-tx" class="text-base sm:text-lg font-bold text-slate-700 tabular-nums">0건</p>
+                    </div>
+                </div>
+                <button id="sound-btn" onclick="toggleSound()" class="w-11 h-11 rounded-xl border border-slate-200 text-slate-500 hover:text-emerald-600 hover:border-emerald-200 transition-colors flex items-center justify-center shrink-0"></button>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-12 gap-6 lg:gap-8">
+            <!-- 좌측: 컨트롤 -->
+            <aside class="col-span-12 lg:col-span-3 space-y-6">
+                <section class="bg-white rounded-3xl shadow-sm border border-slate-200 p-6">
+                    <h2 class="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                        <i class="fas fa-plus-circle text-emerald-500"></i> 상품 등록
+                    </h2>
+                    <div class="space-y-3">
+                        <input id="input-name" type="text" placeholder="상품명" onkeydown="if(event.key==='Enter') addProduct()" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-sm">
+                        <input id="input-price" type="number" min="1" placeholder="판매 가격(원)" onkeydown="if(event.key==='Enter') addProduct()" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-sm">
+                        <input id="input-stock" type="number" min="0" placeholder="초기 재고량" onkeydown="if(event.key==='Enter') addProduct()" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-sm">
+                        <button onclick="addProduct()" class="w-full bg-slate-900 hover:bg-emerald-600 text-white font-bold py-4 rounded-xl transition-all active:scale-95 shadow-md shadow-slate-200">
+                            등록하기
+                        </button>
+                    </div>
+                </section>
+
+                <section class="bg-white rounded-3xl shadow-sm border border-slate-200 p-6">
+                    <div class="relative">
+                        <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-slate-300"></i>
+                        <input id="search-input" oninput="render()" type="text" placeholder="상품명 검색..." class="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm">
+                    </div>
+                </section>
+
+                <section class="bg-white rounded-3xl shadow-sm border border-slate-200 p-6">
+                    <h2 class="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                        <i class="fas fa-database text-emerald-500"></i> 데이터 관리
+                    </h2>
+                    <button onclick="exportCSV()" class="w-full flex items-center justify-center gap-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold py-3 rounded-xl transition-colors text-sm mb-2">
+                        <i class="fas fa-file-arrow-down"></i> 정산 내역 내보내기(CSV)
+                    </button>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="resetSample()" class="text-xs font-bold text-slate-500 hover:text-slate-800 border border-slate-200 hover:bg-slate-50 py-2.5 rounded-xl transition-colors">샘플로 초기화</button>
+                        <button onclick="clearAll()" class="text-xs font-bold text-red-400 hover:text-red-600 border border-slate-200 hover:bg-red-50 hover:border-red-200 py-2.5 rounded-xl transition-colors">전체 비우기</button>
+                    </div>
+                </section>
+            </aside>
+
+            <!-- 중앙: 리스트 + 거래내역 -->
+            <main class="col-span-12 lg:col-span-6 space-y-6">
+                <div class="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="px-6 py-5 border-b border-slate-100 flex justify-between items-center">
+                        <h2 class="font-bold text-slate-800">재고 현황 <span id="item-count" class="ml-2 text-sm font-normal text-slate-400">0개 상품</span></h2>
+                        <div class="flex gap-3">
+                            <div class="flex items-center gap-1.5 text-[11px] font-bold text-slate-400">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500"></span> 판매중
+                            </div>
+                            <div class="flex items-center gap-1.5 text-[11px] font-bold text-slate-400">
+                                <span class="w-2 h-2 rounded-full bg-red-400"></span> 품절
+                            </div>
+                        </div>
+                    </div>
+                    <div id="product-list" class="divide-y divide-slate-50">
+                        <!-- JS 렌더링 -->
+                    </div>
+                    <div id="no-data" class="hidden py-20 text-center">
+                        <i class="fas fa-inbox text-4xl text-slate-200 mb-3"></i>
+                        <p class="text-slate-400 text-sm">표시할 상품이 없습니다.</p>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="px-6 py-5 border-b border-slate-100 flex items-center gap-2">
+                        <h2 class="font-bold text-slate-800">최근 판매 내역</h2>
+                        <span class="text-[11px] text-slate-400 font-medium">잘못 눌렀으면 · 취소로 되돌려요</span>
+                    </div>
+                    <div id="tx-list" class="px-6 divide-y divide-slate-50">
+                        <!-- JS 렌더링 -->
+                    </div>
+                </div>
+            </main>
+
+            <!-- 우측: 분석 -->
+            <aside class="col-span-12 lg:col-span-3 space-y-6">
+                <section class="bg-slate-900 rounded-3xl shadow-sm border border-slate-200 p-6 text-white">
+                    <h2 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-5 flex items-center gap-2">
+                        <i class="fas fa-crown text-amber-400"></i> Best Sellers
+                    </h2>
+                    <div id="rank-list" class="space-y-3">
+                        <!-- JS 렌더링 -->
+                    </div>
+                </section>
+
+                <section class="bg-white rounded-3xl shadow-sm border border-slate-200 p-6">
+                    <h2 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-5 flex items-center gap-2">
+                        <i class="fas fa-chart-simple text-emerald-500"></i> 시간대별 흐름
+                    </h2>
+                    <div id="chart-container" class="flex items-end gap-1">
+                        <!-- 막대 그래프 -->
+                    </div>
+                    <p id="chart-peak" class="mt-3 text-[11px] font-bold text-slate-400"></p>
+                </section>
+            </aside>
+        </div>
+    </div>
+
+    <!-- 상품 수정 모달 -->
+    <div id="edit-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeEdit()"></div>
+        <div class="relative bg-white w-full max-w-sm rounded-3xl shadow-xl border border-slate-200 p-6">
+            <div class="flex items-center justify-between mb-5">
+                <h3 class="font-bold text-slate-800 text-lg">상품 수정</h3>
+                <button onclick="closeEdit()" aria-label="닫기" class="text-slate-400 hover:text-slate-700 w-8 h-8 flex items-center justify-center"><i class="fas fa-xmark"></i></button>
+            </div>
+            <input type="hidden" id="edit-id">
+            <div class="space-y-3">
+                <label class="block">
+                    <span class="text-[11px] font-bold text-slate-400">상품명</span>
+                    <input id="edit-name" type="text" class="mt-1 w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm">
+                </label>
+                <label class="block">
+                    <span class="text-[11px] font-bold text-slate-400">판매 가격(원)</span>
+                    <input id="edit-price" type="number" min="1" class="mt-1 w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm">
+                </label>
+                <label class="block">
+                    <span class="text-[11px] font-bold text-slate-400">재고 추가 <span class="text-slate-300 font-medium">(현재 <b id="edit-current">0</b>개)</span></span>
+                    <input id="edit-restock" type="number" min="0" placeholder="0" class="mt-1 w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm">
+                    <span class="block mt-1 text-[10px] text-slate-400">추가할 수량을 입력하면 현재 재고에 더해져요.</span>
+                </label>
+            </div>
+            <div class="mt-6 flex items-center gap-2">
+                <button onclick="deleteFromEdit()" class="px-4 py-3 rounded-xl text-sm font-bold text-red-500 hover:bg-red-50 transition-colors">삭제</button>
+                <div class="flex-1"></div>
+                <button onclick="closeEdit()" class="px-4 py-3 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 transition-colors">취소</button>
+                <button onclick="saveEdit()" class="px-5 py-3 rounded-xl text-sm font-bold bg-slate-900 hover:bg-emerald-600 text-white transition-colors">저장</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 토스트 -->
+    <div id="toast-container" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 pointer-events-none" aria-live="polite"></div>
+
+    <script>
+        /* ========== 데이터 모델 ==========
+           products     : [{ id, name, price, stock }]        // 재고만 저장, 판매수량/매출은 거래에서 계산
+           transactions : [{ id, productId, name, qty, unitPrice, ts }]  // 모든 판매의 단일 기록원(Single Source of Truth)
+           → 총매출/판매수량/랭킹/차트가 전부 같은 데이터에서 나오므로 어긋날 일이 없음.
+        */
+        let products = [];
+        let transactions = [];
+        let soundOn = true;
+
+        const qtyState = {};   // id -> 판매 대기 수량 (저장 안 함)
+        let audioCtx = null;
+        let idCounter = 0;
+
+        const uid = () => Date.now().toString(36) + '-' + (idCounter++).toString(36);
+        const fmt = (n) => (n || 0).toLocaleString('ko-KR') + '원';
+        const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+        /* 파생 계산 (전부 transactions 기준) */
+        const soldQty = (id) => transactions.reduce((s, t) => t.productId === id ? s + t.qty : s, 0);
+        const productRevenue = (id) => transactions.reduce((s, t) => t.productId === id ? s + t.qty * t.unitPrice : s, 0);
+        const totalRevenue = () => transactions.reduce((s, t) => s + t.qty * t.unitPrice, 0);
+        const totalQty = () => transactions.reduce((s, t) => s + t.qty, 0);
+
+        /* ========== 저장 ========== */
+        function save() {
+            try {
+                localStorage.setItem('bazaar_v3_products', JSON.stringify(products));
+                localStorage.setItem('bazaar_v3_tx', JSON.stringify(transactions));
+                localStorage.setItem('bazaar_v3_sound', JSON.stringify(soundOn));
+            } catch (e) { /* 저장 실패해도 앱은 계속 동작 */ }
+        }
+
+        /* ========== 초기화 ========== */
+        function init() {
+            const hasV3 = localStorage.getItem('bazaar_v3_products');
+            if (hasV3) {
+                loadV3();
+            } else if (migrateV2()) {   // 예전 버전 데이터가 있으면 옮겨옴
+                save();
+            } else {
+                seedSample();
+            }
+
+            const sv = localStorage.getItem('bazaar_v3_sound');
+            if (sv != null) { try { soundOn = JSON.parse(sv); } catch (e) {} }
+
+            updateSoundIcon();
+            updateClock();
+            setInterval(updateClock, 1000);
+            render();
+        }
+
+        function loadV3() {
+            try {
+                products = JSON.parse(localStorage.getItem('bazaar_v3_products')) || [];
+                transactions = JSON.parse(localStorage.getItem('bazaar_v3_tx')) || [];
+            } catch (e) { products = []; transactions = []; }
+        }
+
+        function migrateV2() {
+            try {
+                const raw = localStorage.getItem('bazaar_v2_data');
+                if (!raw) return false;
+                const old = JSON.parse(raw);
+                if (!Array.isArray(old) || old.length === 0) return false;
+                products = old.map(o => ({ id: o.id != null ? String(o.id) : uid(), name: o.name, price: o.price, stock: o.stock || 0 }));
+                transactions = [];
+                const now = Date.now();
+                old.forEach((o, idx) => {
+                    const soldN = o.sold || 0;
+                    for (let k = 0; k < soldN; k++) {
+                        transactions.push({ id: uid(), productId: products[idx].id, name: o.name, qty: 1, unitPrice: o.price, ts: now - (soldN - k) * 60000 });
+                    }
+                });
+                return true;
+            } catch (e) { return false; }
+        }
+
+        function seedSample() {
+            products = [
+                { id: 's1', name: '수제 자몽청', price: 12000, stock: 8 },
+                { id: 's2', name: '유기농 쿠키세트', price: 5500, stock: 22 },
+                { id: 's3', name: '손뜨개 키링', price: 3000, stock: 15 },
+                { id: 's4', name: '친환경 에코백', price: 8000, stock: 0 },
+            ];
+            transactions = [];
+            const seed = [ // [상품, 시(hour), 개수]
+                ['s2', 10, 4], ['s1', 10, 1],
+                ['s2', 11, 5], ['s3', 11, 3], ['s1', 11, 2],
+                ['s2', 12, 6], ['s4', 12, 5], ['s1', 12, 2], ['s3', 12, 4],
+                ['s4', 13, 4], ['s2', 13, 2], ['s1', 13, 1], ['s3', 13, 2],
+                ['s4', 14, 3],
+            ];
+            const today = new Date();
+            seed.forEach(([pid, h, cnt]) => {
+                const p = products.find(x => x.id === pid);
+                for (let k = 0; k < cnt; k++) {
+                    const d = new Date(today); d.setHours(h, 5 + k * 3, 0, 0);
+                    transactions.push({ id: uid(), productId: pid, name: p.name, qty: 1, unitPrice: p.price, ts: d.getTime() });
+                }
+            });
+        }
+
+        /* ========== 시계 ========== */
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('current-date').textContent = now.toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' });
+            document.getElementById('current-time').textContent = now.toLocaleTimeString('ko-KR', { hour12: false });
+        }
+
+        /* ========== 상품 로직 ========== */
+        function addProduct() {
+            const nameEl = document.getElementById('input-name');
+            const priceEl = document.getElementById('input-price');
+            const stockEl = document.getElementById('input-stock');
+
+            const name = nameEl.value.trim();
+            const price = parseInt(priceEl.value);
+            const stock = parseInt(stockEl.value) || 0;
+
+            if (!name) { toast('상품명을 입력해 주세요', 'error'); nameEl.focus(); return; }
+            if (!(price > 0)) { toast('가격은 0보다 커야 해요', 'error'); priceEl.focus(); return; }
+            if (stock < 0) { toast('재고는 0 이상이어야 해요', 'error'); stockEl.focus(); return; }
+
+            products.unshift({ id: uid(), name, price, stock });
+            nameEl.value = ''; priceEl.value = ''; stockEl.value = '';
+            nameEl.focus();
+            render();
+            toast(`'${name}' 등록 완료`, 'success');
+        }
+
+        function getQty(id) {
+            const p = products.find(x => x.id === id);
+            const max = p ? Math.max(p.stock, 1) : 1;
+            return Math.min(qtyState[id] || 1, max);
+        }
+
+        function changeQty(id, delta) {
+            const p = products.find(x => x.id === id);
+            if (!p) return;
+            const cur = getQty(id);
+            qtyState[id] = Math.min(Math.max(cur + delta, 1), Math.max(p.stock, 1));
+            render();
+        }
+
+        function sell(id) {
+            const p = products.find(x => x.id === id);
+            if (!p || p.stock <= 0) return;
+            const q = Math.min(getQty(id), p.stock);
+            transactions.push({ id: uid(), productId: id, name: p.name, qty: q, unitPrice: p.price, ts: Date.now() });
+            p.stock -= q;
+            qtyState[id] = 1;
+            render(id);
+            playBlip();
+            toast(`${p.name} × ${q} 판매 · +${fmt(p.price * q)}`, 'success');
+        }
+
+        function undoTx(id) {
+            const idx = transactions.findIndex(t => t.id === id);
+            if (idx < 0) return;
+            const t = transactions[idx];
+            transactions.splice(idx, 1);
+            const p = products.find(x => x.id === t.productId);
+            if (p) p.stock += t.qty;   // 재고 복구
+            render();
+            toast(`판매 취소 · ${t.name} × ${t.qty}`, 'info');
+        }
+
+        /* ========== 수정 모달 ========== */
+        function openEdit(id) {
+            const p = products.find(x => x.id === id);
+            if (!p) return;
+            document.getElementById('edit-id').value = id;
+            document.getElementById('edit-name').value = p.name;
+            document.getElementById('edit-price').value = p.price;
+            document.getElementById('edit-restock').value = '';
+            document.getElementById('edit-current').textContent = p.stock;
+            document.getElementById('edit-modal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('edit-name').focus(), 50);
+        }
+
+        function closeEdit() {
+            document.getElementById('edit-modal').classList.add('hidden');
+        }
+
+        function saveEdit() {
+            const id = document.getElementById('edit-id').value;
+            const p = products.find(x => x.id === id);
+            if (!p) return;
+            const name = document.getElementById('edit-name').value.trim();
+            const price = parseInt(document.getElementById('edit-price').value);
+            const add = parseInt(document.getElementById('edit-restock').value) || 0;
+
+            if (!name) { toast('상품명을 입력해 주세요', 'error'); return; }
+            if (!(price > 0)) { toast('가격은 0보다 커야 해요', 'error'); return; }
+            if (add < 0) { toast('재고 추가는 0 이상이어야 해요', 'error'); return; }
+
+            p.name = name; p.price = price; p.stock += add;
+            closeEdit();
+            render();
+            toast(add > 0 ? `${name} · 재고 ${add}개 추가` : `${name} 정보를 수정했어요`, 'success');
+        }
+
+        function deleteFromEdit() {
+            const id = document.getElementById('edit-id').value;
+            const p = products.find(x => x.id === id);
+            if (!p) return;
+            if (!confirm(`'${p.name}'을(를) 삭제할까요?\n관련 판매 기록도 함께 삭제됩니다.`)) return;
+            products = products.filter(x => x.id !== id);
+            transactions = transactions.filter(t => t.productId !== id);
+            closeEdit();
+            render();
+            toast('상품을 삭제했어요', 'info');
+        }
+
+        /* ========== 데이터 관리 ========== */
+        function resetSample() {
+            if (!confirm('현재 데이터를 지우고 샘플 데이터로 되돌립니다. 계속할까요?')) return;
+            seedSample();
+            save();
+            render();
+            toast('샘플 데이터로 초기화했어요', 'info');
+        }
+
+        function clearAll() {
+            if (!confirm('모든 상품과 판매 내역을 삭제하고 빈 상태로 시작합니다. 계속할까요?')) return;
+            products = [];
+            transactions = [];
+            save();
+            render();
+            toast('전체 데이터를 비웠어요', 'info');
+        }
+
+        function exportCSV() {
+            if (products.length === 0) { toast('내보낼 상품이 없어요', 'error'); return; }
+            const rows = [['상품명', '판매가', '판매수량', '남은재고', '매출']];
+            products.forEach(p => rows.push([p.name, p.price, soldQty(p.id), p.stock, productRevenue(p.id)]));
+            rows.push([]);
+            rows.push(['합계', '', totalQty(), '', totalRevenue()]);
+
+            const csv = rows.map(r => r.map(c => {
+                const s = String(c == null ? '' : c);
+                return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+            }).join(',')).join('\r\n');
+
+            const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const d = new Date();
+            const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+            a.href = url; a.download = `바자회_정산_${stamp}.csv`;
+            document.body.appendChild(a); a.click(); a.remove();
+            URL.revokeObjectURL(url);
+            toast('CSV 파일을 저장했어요', 'success');
+        }
+
+        /* ========== 효과음 / 토스트 ========== */
+        function toggleSound() {
+            soundOn = !soundOn;
+            save();
+            updateSoundIcon();
+            if (soundOn) playBlip();
+        }
+
+        function updateSoundIcon() {
+            const b = document.getElementById('sound-btn');
+            b.innerHTML = soundOn ? '<i class="fas fa-volume-high"></i>' : '<i class="fas fa-volume-xmark"></i>';
+            b.title = soundOn ? '효과음 켜짐' : '효과음 꺼짐';
+            b.setAttribute('aria-label', soundOn ? '효과음 끄기' : '효과음 켜기');
+        }
+
+        function playBlip() {
+            if (!soundOn) return;
+            try {
+                audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const t = audioCtx.currentTime;
+                const o = audioCtx.createOscillator();
+                const g = audioCtx.createGain();
+                o.type = 'sine';
+                o.frequency.setValueAtTime(660, t);
+                o.frequency.setValueAtTime(880, t + 0.06);
+                g.gain.setValueAtTime(0.0001, t);
+                g.gain.exponentialRampToValueAtTime(0.25, t + 0.01);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+                o.connect(g); g.connect(audioCtx.destination);
+                o.start(t); o.stop(t + 0.2);
+            } catch (e) { /* 오디오 미지원이면 조용히 무시 */ }
+        }
+
+        function toast(msg, type = 'success') {
+            const c = document.getElementById('toast-container');
+            const colors = { success: 'bg-slate-900', error: 'bg-red-500', info: 'bg-slate-700' };
+            const el = document.createElement('div');
+            el.className = `toast-item ${colors[type] || colors.success} text-white text-sm font-bold px-4 py-3 rounded-xl shadow-lg`;
+            el.textContent = msg;
+            c.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(8px)';
+                setTimeout(() => el.remove(), 250);
+            }, 1900);
+        }
+
+        /* ========== 렌더링 ========== */
+        function render(highlightId) {
+            save();
+            renderList(highlightId);
+            renderStats();
+            renderRank();
+            renderTxLog();
+            renderChart();
+        }
+
+        function renderList(highlightId) {
+            const listEl = document.getElementById('product-list');
+            const keyword = document.getElementById('search-input').value.toLowerCase();
+            const filtered = products.filter(p => p.name.toLowerCase().includes(keyword));
+
+            listEl.innerHTML = filtered.map(p => {
+                const sold = soldQty(p.id), rev = productRevenue(p.id);
+                const out = p.stock <= 0, low = p.stock > 0 && p.stock < 5;
+                const q = getQty(p.id);
+                return `
+                <div class="product-row ${out ? 'bg-slate-50/70' : ''} ${highlightId === p.id ? 'flash' : ''} flex flex-wrap sm:flex-nowrap items-center gap-3 px-5 py-4">
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold ${out ? 'text-slate-400' : 'text-slate-800'} truncate">${esc(p.name)}</span>
+                            ${out ? '<span class="text-[10px] font-black text-red-500 bg-red-50 px-1.5 py-0.5 rounded shrink-0">품절</span>'
+                                  : (low ? '<span class="text-[10px] font-black text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded shrink-0">재고 임박</span>' : '')}
+                        </div>
+                        <div class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-400">
+                            <span>판매가 <b class="text-slate-500 font-bold">${fmt(p.price)}</b></span>
+                            <span class="text-slate-200">·</span>
+                            <span>재고 <b class="${low || out ? 'text-red-500' : 'text-slate-600'} font-bold tabular-nums">${p.stock}</b></span>
+                            <span class="text-slate-200">·</span>
+                            <span>판매 <b class="text-emerald-600 font-bold tabular-nums">${sold}</b></span>
+                            <span class="text-slate-200">·</span>
+                            <span>매출 <b class="text-slate-700 font-bold tabular-nums">${fmt(rev)}</b></span>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 w-full sm:w-auto justify-end shrink-0">
+                        <div class="flex items-center rounded-lg border border-slate-200 ${out ? 'opacity-40 pointer-events-none' : ''}">
+                            <button onclick="changeQty('${p.id}',-1)" aria-label="수량 감소" class="w-8 h-9 text-slate-500 hover:text-slate-900 font-bold text-lg leading-none">−</button>
+                            <span class="w-7 text-center text-sm font-bold tabular-nums text-slate-700">${q}</span>
+                            <button onclick="changeQty('${p.id}',1)" aria-label="수량 증가" class="w-8 h-9 text-slate-500 hover:text-slate-900 font-bold text-lg leading-none">+</button>
+                        </div>
+                        <button onclick="sell('${p.id}')" ${out ? 'disabled' : ''} class="px-4 h-9 rounded-lg text-sm font-bold transition-all active:scale-95 ${out ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-emerald-500 text-white hover:bg-emerald-600 shadow-sm shadow-emerald-200'}">${out ? '품절' : '판매'}</button>
+                        <button onclick="openEdit('${p.id}')" aria-label="상품 수정" class="w-9 h-9 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors flex items-center justify-center"><i class="fas fa-pen text-xs"></i></button>
+                    </div>
+                </div>`;
+            }).join('');
+
+            document.getElementById('no-data').classList.toggle('hidden', filtered.length > 0);
+        }
+
+        function renderStats() {
+            document.getElementById('stat-revenue').textContent = fmt(totalRevenue());
+            document.getElementById('stat-qty').textContent = totalQty() + '개';
+            document.getElementById('stat-tx').textContent = transactions.length + '건';
+            document.getElementById('item-count').textContent = products.length + '개 상품';
+        }
+
+        function renderRank() {
+            const el = document.getElementById('rank-list');
+            const ranked = products.map(p => ({ p, s: soldQty(p.id) }))
+                .filter(o => o.s > 0)
+                .sort((a, b) => b.s - a.s)
+                .slice(0, 3);
+            if (ranked.length === 0) {
+                el.innerHTML = `<div class="text-center text-[12px] text-slate-500 py-4">아직 판매 기록이 없어요</div>`;
+                return;
+            }
+            const medal = ['text-amber-400', 'text-slate-300', 'text-orange-400'];
+            el.innerHTML = ranked.map((o, i) => `
+                <div class="flex items-center justify-between bg-slate-800 p-3 rounded-xl border border-slate-700">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="text-lg font-black ${medal[i]}">#${i + 1}</span>
+                        <span class="text-sm font-bold truncate">${esc(o.p.name)}</span>
+                    </div>
+                    <span class="text-[11px] font-bold bg-slate-700 px-2 py-1 rounded text-emerald-400 shrink-0">${o.s}개</span>
+                </div>`).join('');
+        }
+
+        function renderTxLog() {
+            const el = document.getElementById('tx-list');
+            if (transactions.length === 0) {
+                el.innerHTML = `<div class="text-center text-[12px] text-slate-400 py-6">아직 판매 내역이 없어요</div>`;
+                return;
+            }
+            const recent = [...transactions].slice(-8).reverse();
+            el.innerHTML = recent.map(t => {
+                const d = new Date(t.ts);
+                const hh = String(d.getHours()).padStart(2, '0');
+                const mm = String(d.getMinutes()).padStart(2, '0');
+                return `
+                <div class="flex items-center justify-between gap-3 py-2.5">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-11 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center text-[11px] font-bold tabular-nums shrink-0">${hh}:${mm}</div>
+                        <div class="min-w-0">
+                            <div class="text-sm font-bold text-slate-700 truncate">${esc(t.name)} <span class="text-slate-400 font-medium">× ${t.qty}</span></div>
+                            <div class="text-[11px] text-emerald-600 font-bold">+${fmt(t.qty * t.unitPrice)}</div>
+                        </div>
+                    </div>
+                    <button onclick="undoTx('${t.id}')" aria-label="이 판매 취소" class="text-[11px] font-bold text-slate-400 hover:text-red-500 border border-slate-200 hover:border-red-200 px-2.5 py-1.5 rounded-lg transition-colors shrink-0"><i class="fas fa-rotate-left mr-1"></i>취소</button>
+                </div>`;
+            }).join('');
+        }
+
+        function renderChart() {
+            const cont = document.getElementById('chart-container');
+            const peakEl = document.getElementById('chart-peak');
+            const hourly = new Array(24).fill(0);
+            transactions.forEach(t => hourly[new Date(t.ts).getHours()] += t.qty * t.unitPrice);
+
+            const active = hourly.map((v, i) => ({ v, i })).filter(o => o.v > 0);
+            if (active.length === 0) {
+                cont.innerHTML = `<div class="w-full text-center text-[11px] text-slate-300 py-8">판매가 시작되면 시간대별 매출이 표시돼요</div>`;
+                peakEl.textContent = '';
+                return;
+            }
+
+            let minH = Math.min(...active.map(o => o.i));
+            let maxH = Math.max(...active.map(o => o.i));
+            if (maxH - minH < 3) maxH = Math.min(23, minH + 3); // 최소 폭 확보
+            const hours = [];
+            for (let h = minH; h <= maxH; h++) hours.push(h);
+
+            const max = Math.max(...hours.map(h => hourly[h]), 1);
+            const many = hours.length > 10;
+
+            cont.innerHTML = hours.map(h => {
+                const v = hourly[h];
+                const height = (v / max) * 100;
+                return `
+                <div class="flex-1 flex flex-col items-center gap-1 group min-w-0">
+                    <div class="w-full flex items-end justify-center" style="height:100px">
+                        <div class="w-full max-w-[16px] rounded-t-md bg-emerald-100 relative" style="height:100%">
+                            <div class="bar-anim absolute bottom-0 left-0 right-0 rounded-t-md bg-emerald-500" style="height:${height}%"></div>
+                            <div class="hidden group-hover:block absolute -top-7 left-1/2 -translate-x-1/2 bg-slate-800 text-[9px] text-white px-1.5 py-0.5 rounded whitespace-nowrap z-10">${fmt(v)}</div>
+                        </div>
+                    </div>
+                    <span class="text-[9px] text-slate-400 font-bold ${many ? 'opacity-0' : ''}">${h}시</span>
+                </div>`;
+            }).join('');
+
+            const peakH = hours.reduce((a, h) => hourly[h] > hourly[a] ? h : a, hours[0]);
+            peakEl.textContent = `가장 바빴던 시간 · ${peakH}시`;
+        }
+
+        /* ESC로 모달 닫기 */
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeEdit(); });
+
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
